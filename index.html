@@ -998,7 +998,7 @@
     <div class="rail__inner">
         <div class="rail__brand">
             <a class="kicker" href="https://observation-deck.netlify.app/">Observation Deck / Calculat-Bur</a>
-            <p class="rail__title"><span class="btc-glyph" aria-hidden="true">&#8383;</span><span class="sr-only">B</span>itcoin Calculator</p>
+            <h1 class="rail__title"><span class="btc-glyph" aria-hidden="true">&#8383;</span><span class="sr-only">B</span>itcoin Calculator</h1>
         </div>
 
         <div class="rail__spacer"></div>
@@ -1113,12 +1113,12 @@
             <span class="sub" id="stat24hSub">on your position</span>
         </div>
         <div class="stat">
-            <span class="label">vs 2025 ATH</span>
+            <span class="label">vs <span class="ath-label">2025 ATH</span></span>
             <span class="value skeleton" id="statAth">+0.00%</span>
             <span class="sub" id="statAthSub">&nbsp;</span>
         </div>
         <div class="stat">
-            <span class="label">Value at 2025 ATH</span>
+            <span class="label">Value at <span class="ath-label">2025 ATH</span></span>
             <span class="value skeleton" id="statAthValue">$0.00</span>
             <span class="sub" id="statAthValueSub">&nbsp;</span>
         </div>
@@ -1161,10 +1161,10 @@
             </div>
             <div class="chart-legend">
                 <span><span class="legend-dot default"></span>Default target</span>
-                <span><span class="legend-dot ath"></span>2025 ATH</span>
+                <span><span class="legend-dot ath"></span><span class="ath-label">2025 ATH</span></span>
                 <span><span class="legend-dot custom"></span>Custom target</span>
-                <span><span class="legend-dot below"></span>Current price (below 2025 ATH)</span>
-                <span><span class="legend-dot above"></span>Current price (above 2025 ATH)</span>
+                <span><span class="legend-dot below"></span>Current price (below <span class="ath-label">2025 ATH</span>)</span>
+                <span><span class="legend-dot above"></span>Current price (above <span class="ath-label">2025 ATH</span>)</span>
             </div>
         </div>
 
@@ -1198,9 +1198,11 @@
             constant, so it ignores coins still to be mined toward the 21M cap. It is a sense of scale,
             not a projection.</li>
 
-            <li><strong>The 2025 ATH row</strong> is Bitcoin's 2025 all-time high of $126,198.07, written
-            into this page as a fixed reference point. It is not fetched live and does not update on its
-            own if a new record is set.</li>
+            <li><strong>The <span class="ath-label">2025 ATH</span> row</strong> is Bitcoin's all-time high,
+            currently <span id="athExplainValue">$126,198.07 (set in 2025)</span>. The 2025 record of
+            $126,198.07 is written into this page as a floor, so the row still works with no connection.
+            If CoinGecko (or the Kraken history series) reports a higher record, the row and its year
+            update on their own; the figure never drops below the written-in one.</li>
 
             <li><strong>The price history chart is real market data</strong>, unlike the projections.
             Ranges up to 1 year come from CoinGecko; <strong>5Y and 10Y come from Kraken</strong>, because
@@ -1242,16 +1244,22 @@
 // Configuration
 // ─────────────────────────────────────────────────────────────────────────────
 const API_BASE       = 'https://api.coingecko.com/api/v3';
-const BTC_URL        = `${API_BASE}/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true&include_market_cap=true`;
+// coins/markets rather than simple/price: the same single request also carries the
+// all-time high (ath, ath_date), so keeping the ATH row current costs no extra call.
+const BTC_URL        = `${API_BASE}/coins/markets?vs_currency=usd&ids=bitcoin`;
 const REFRESH_MS     = 60000;
 const CACHE_KEY      = 'calculat-burr-btc-price';
 const TARGETS_KEY    = 'calculat-burr-custom-targets';
 const HISTORY_KEY    = 'calculat-burr-history';
+const ATH_KEY        = 'calculat-burr-ath';
 
-// 2025 All-Time High — special pinned target.
-// Hardcoded deliberately: this is a fixed historical reference, not a live figure.
-// Source: CoinGecko 2025 high. Last verified 2026-08-01 — update by hand if BTC sets a new record.
-const ATH_2025        = 126198.07;
+// All-Time High — special pinned target.
+// The hardcoded 2025 record is the FLOOR and the offline fallback, not the last word:
+// noteAth() raises athPrice/athYear at runtime when data the page already fetches shows
+// a higher high, and nothing can lower it below this. The figure matches Kraken's
+// XBT/USD 2025 high (CoinGecko's market-wide one is slightly lower). Verified 2026-11-28.
+const ATH_FLOOR       = 126198.07;
+const ATH_FLOOR_YEAR  = 2025;
 const DEFAULT_TARGETS = [50000, 75000, 100000, 150000, 200000, 250000, 500000, 1000000];
 
 // A cached price older than this is stale enough to be misleading — show an error instead
@@ -1367,6 +1375,8 @@ let previousPrice        = null;   // drives the tick flash on refresh
 let change24h            = null;
 let btcMarketCap         = null;
 let btcCirculatingSupply = null;
+let athPrice             = ATH_FLOOR;        // the ATH in use — never below ATH_FLOOR
+let athYear              = ATH_FLOOR_YEAR;   // the year it was set, shown in every label
 
 let amountBTC   = 1;       // canonical holding, always in BTC
 let activeUnit  = 'btc';
@@ -1537,11 +1547,15 @@ async function fetchBtcPrice() {
     try {
         const res  = await fetchWithRetry(BTC_URL);
         const data = await res.json();
+        const row  = Array.isArray(data) ? data[0] : null;
+        if (!row || !Number.isFinite(row.current_price) || row.current_price <= 0) throw new Error('No price returned');
         previousPrice        = currentPrice;
-        currentPrice         = data.bitcoin.usd;
-        change24h            = data.bitcoin.usd_24h_change;
-        btcMarketCap         = data.bitcoin.usd_market_cap;
-        btcCirculatingSupply = btcMarketCap / currentPrice;
+        currentPrice         = row.current_price;
+        change24h            = Number.isFinite(row.price_change_percentage_24h) ? row.price_change_percentage_24h : 0;
+        btcMarketCap         = Number.isFinite(row.market_cap) && row.market_cap > 0 ? row.market_cap : null;
+        btcCirculatingSupply = btcMarketCap ? btcMarketCap / currentPrice : null;
+        // Same response, no extra request. renderAll() below repaints with the result.
+        noteAth(row.ath, row.ath_date);
 
         // Caching is best-effort. Left unguarded, a storage failure (Safari private
         // browsing, quota, storage disabled) threw into the catch below and reported a
@@ -1585,6 +1599,47 @@ async function fetchBtcPrice() {
 
 function loadBtcCache() {
     try { return JSON.parse(localStorage.getItem(CACHE_KEY)); } catch { return null; }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// All-time high — hardcoded floor, raised by live data, never lowered
+// ─────────────────────────────────────────────────────────────────────────────
+function athLabel() { return `${athYear} ATH`; }
+
+// Offer a candidate high. Returns true only if it replaced the one in use.
+// Whole dollars must move: sources disagree by cents (Kraken's 2025 high is 126198.1
+// against the 126198.07 written in above), and the target guards compare rounded
+// prices, so a sub-dollar "record" is noise rather than a new ATH.
+function noteAth(price, when) {
+    if (typeof price === 'string') price = parseFloat(price);
+    if (!Number.isFinite(price) || Math.round(price) <= Math.round(athPrice)) return false;
+    const thisYear = new Date().getFullYear();
+    const year = when == null ? NaN : new Date(when).getUTCFullYear();
+    athPrice = price;
+    // A missing or impossible date still leaves a higher high; a record just seen is this year's
+    athYear  = Number.isFinite(year) && year >= ATH_FLOOR_YEAR && year <= thisYear ? year : thisYear;
+    // A record stays a record, so unlike the price cache this has no expiry
+    try {
+        localStorage.setItem(ATH_KEY, JSON.stringify({ price: athPrice, year: athYear }));
+    } catch (storageErr) {
+        console.warn('Could not cache ATH:', storageErr.message);
+    }
+    renderAthLabels();
+    return true;
+}
+
+// Re-offered through noteAth, so a stored value at or below the floor (say, after the
+// hardcoded figure is next bumped) or a corrupted one is simply ignored.
+function loadAthCache() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(ATH_KEY));
+        if (saved && typeof saved.price === 'number') noteAth(saved.price, String(saved.year));
+    } catch { /* storage unavailable or unreadable — the floor stands */ }
+}
+
+function renderAthLabels() {
+    document.querySelectorAll('.ath-label').forEach(el => { el.textContent = athLabel(); });
+    $('athExplainValue').textContent = `${fmtUSD(athPrice)} (set in ${athYear})`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1860,7 +1915,7 @@ function applyUrlState(urlState) {
     }
     if (urlState.targets && urlState.targets.length) {
         const customs = getCustomTargets();
-        const fixed = [...DEFAULT_TARGETS, Math.round(ATH_2025)];
+        const fixed = [...DEFAULT_TARGETS, Math.round(athPrice)];
         const added = urlState.targets.filter(p => !customs.includes(p) && !fixed.includes(p));
         if (added.length) {
             saveCustomTargets(customs.concat(added));
@@ -1932,9 +1987,9 @@ function addCustomTarget() {
     }
     const rounded = Math.round(val);
     const customs = getCustomTargets();
-    // Math.round(ATH_2025) — comparing the raw 126198.07 against a rounded integer meant
+    // Math.round(athPrice) — comparing the raw 126198.07 against a rounded integer meant
     // this guard could never fire, so entering 126198 stacked a duplicate on the ATH row.
-    const allFixed = [...DEFAULT_TARGETS, Math.round(ATH_2025)];
+    const allFixed = [...DEFAULT_TARGETS, Math.round(athPrice)];
     if (customs.includes(rounded) || allFixed.includes(rounded)) {
         // Silently swallowing this made a rejected add look identical to a successful one
         setTargetFeedback(`${fmtUSD0(rounded)} is already in the table.`, 'rejected');
@@ -1997,7 +2052,7 @@ function buildPoints() {
     for (const p of DEFAULT_TARGETS) {
         points.push({ price: p, label: targetLabel(p), type: 'default' });
     }
-    points.push({ price: ATH_2025, label: '2025 ATH', type: 'ath' });
+    points.push({ price: athPrice, label: athLabel(), type: 'ath' });
     for (const p of getCustomTargets()) {
         points.push({ price: p, label: targetLabel(p), type: 'custom' });
     }
@@ -2013,7 +2068,7 @@ function pointColor(type) {
     const t = getDeckTheme();
     if (type === 'ath')    return t.text;      // light — the old near-black vanished on navy
     if (type === 'custom') return t.magenta;
-    if (type === 'current') return currentPrice >= ATH_2025 ? t.live : t.down;
+    if (type === 'current') return currentPrice >= athPrice ? t.live : t.down;
     return t.accent;
 }
 
@@ -2072,16 +2127,16 @@ function renderStats() {
     }
 
     // Distance from the pinned 2025 all-time high
-    const athPct = ((currentPrice - ATH_2025) / ATH_2025) * 100;
+    const athPct = ((currentPrice - athPrice) / athPrice) * 100;
     const sAth = $('statAth'), sAthSub = $('statAthSub');
     sAth.textContent = fmtPct(athPct);
     sAth.className = `value ${athPct >= 0 ? 'up' : 'down'}`;
     sAthSub.textContent = athPct >= 0
-        ? `${fmtUSD(currentPrice - ATH_2025)} above ${fmtUSD0(ATH_2025)}`
-        : `${fmtUSD(ATH_2025 - currentPrice)} below ${fmtUSD0(ATH_2025)}`;
+        ? `${fmtUSD(currentPrice - athPrice)} above ${fmtUSD0(athPrice)}`
+        : `${fmtUSD(athPrice - currentPrice)} below ${fmtUSD0(athPrice)}`;
 
     // What the same holding would be worth back at that high
-    const athValue = amountBTC * ATH_2025;
+    const athValue = amountBTC * athPrice;
     $('statAthValue').textContent = fmtUSD(athValue);
     $('statAthValueSub').textContent = `${athValue >= value ? '+' : '-'}${fmtUSD(Math.abs(athValue - value))} vs now`;
     $('statAthValueSub').className = `sub ${athValue >= value ? 'up' : 'down'}`;
@@ -2125,7 +2180,7 @@ function renderProjections() {
         let rowClass   = '';
 
         if (r.type === 'ath') {
-            priceLabel = `${fmtUSD(r.price)} <span class="row-note">(2025 ATH)</span>`;
+            priceLabel = `${fmtUSD(r.price)} <span class="row-note">(${athLabel()})</span>`;
             rowClass   = 'ath-row';
         } else if (r.type === 'current') {
             priceLabel = `${fmtUSD(r.price)} <span class="row-note">(current)</span>`;
@@ -2301,6 +2356,16 @@ async function fetchKrakenWeekly() {
     const pairKey = Object.keys(result).find(k => k !== 'last');
     const rows = pairKey ? result[pairKey] : null;
     if (!Array.isArray(rows) || rows.length < 2) throw new Error('No OHLC series returned');
+
+    // The candles are already in hand, so their highs double as a second ATH source for
+    // when CoinGecko is rate-limited. Only the week is known, not the day, so the year
+    // is that of the candle's start. A cached series was checked when it was fetched.
+    let top = null;
+    for (const r of rows) {
+        const high = parseFloat(r[2]);
+        if (Number.isFinite(high) && (!top || high > top.high)) top = { high, t: r[0] * 1000 };
+    }
+    if (top && noteAth(top.high, top.t) && currentPrice != null) renderAll();
 
     const points = rows
         .map(r => [r[0] * 1000, parseFloat(r[4])])      // seconds -> ms, close price
@@ -2484,6 +2549,8 @@ rangeSeg.addEventListener('click', (e) => {
     // Nothing is projectable until a price arrives — say so instead of showing bare headers
     setConverterEnabled(false);
     renderQuickChips();
+    // A record seen on an earlier visit outlives a failed fetch on this one
+    loadAthCache();
 
     // A shared link carries an amount, a unit and a set of targets across devices —
     // the one thing localStorage could never do.

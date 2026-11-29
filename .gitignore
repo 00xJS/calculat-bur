@@ -3,3 +3,6 @@ THEME-HANDOFF.md
 HANDOFF.md
 
 .DS_Store
+
+# Per-machine Claude Code permissions — contains local paths
+.claude/settings.local.json
