@@ -34,7 +34,7 @@ A dashboard rather than a stack of sections:
 
 ## Theme
 
-Styled with the [Observation Deck](https://observation-deck.netlify.app/) "mission control" design language — dark only (no light theme or toggle), deep navy surfaces with a warm orange accent, monospace uppercase micro-labels for data, pill-shaped status chips, and segmented controls for units and chart ranges. Nearly all colors flow through the shared token block at the top of `index.html`; Chart.js reads those same tokens at chart-build time via `getDeckTheme()`, and the history chart's gradient fill derives its rgba from them rather than hardcoding one.
+Styled with the [Observation Deck](https://observation-deck.netlify.app/) "mission control" design language — dark by default with a light theme that follows the system setting (an auto / light / dark toggle sits in the footer), deep navy surfaces with a warm orange accent, monospace uppercase micro-labels for data, pill-shaped status chips, and segmented controls for units and chart ranges. Nearly all colors flow through the shared token block at the top of `index.html`; Chart.js reads those same tokens at chart-build time via `getDeckTheme()`, and the history chart's gradient fill derives its rgba from them rather than hardcoding one.
 
 ## Tech Stack
 

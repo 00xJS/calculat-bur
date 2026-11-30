@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0a0d1c">
+    <script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
     <!-- Plain ASCII: this string is the browser tab, bookmarks, history, the screen-reader
          document title and the search result. The ₿ glyph stays in the H1, where an
          sr-only "B" makes it safe. -->
@@ -81,6 +82,99 @@
             --radius-sm:      6px;
         }
 
+        /* ── Tokens for values that used to be written into rules, so the light theme
+              can restate them. The block above stays verbatim against the deck. ── */
+        :root {
+            --glow-a:       rgba(232, 121, 43, 0.10);    /* ambient glow, left */
+            --glow-b:       rgba(194, 62, 140, 0.09);    /* ambient glow, right */
+            --accent-ring:  rgba(255, 154, 68, 0.18);    /* focus halo */
+            --flash-up:     rgba(61, 220, 132, 0.22);
+            --flash-down:   rgba(255, 107, 107, 0.22);
+            --rail-bg:      rgba(10, 13, 28, 0.86);
+            --rail-bg-blur: rgba(10, 13, 28, 0.62);      /* under the backdrop blur */
+            --row-tint:     rgba(255, 255, 255, 0.03);
+            --skel-a:       rgba(255, 255, 255, 0.04);
+            --skel-b:       rgba(255, 255, 255, 0.10);
+        }
+
+        /* ── Light theme. Follows the system unless the visitor picked one with the
+              footer toggle (data-theme on <html>); explicit dark keeps the tokens above.
+              The two blocks below must stay identical. ── */
+        @media (prefers-color-scheme: light) {
+            :root:not([data-theme="dark"]) {
+                color-scheme: light;
+                --bg:           #f5f6f8;
+                --bg-raised:    #eceef2;
+                --card:         #ffffff;
+                --card-chrome:  #f3f4f7;
+                --border:       rgba(15, 23, 42, 0.10);
+                --border-hover: rgba(168, 74, 6, 0.55);
+                --text:         #131720;
+                --muted:        #4a5464;
+                --faint:        #5f6b7c;
+                --accent:       #a84a06;
+                --accent-deep:  #8a3c04;
+                --magenta:      #a52c76;
+                --live:         #12703a;
+                --warn:         #855200;
+                --down:         #c02626;
+                --series-blue:  #2a5bc7;
+                --grid:         rgba(15, 23, 42, 0.08);
+                --fill-accent:  rgba(168, 74, 6, 0.12);
+                --tag-bg:       rgba(168, 74, 6, 0.10);
+                --tag-text:     #8f3f05;
+                --shadow:       0 10px 30px rgba(15, 23, 42, 0.08);
+                --btn-ink:      #ffffff;
+                --btc:          #c26a00;
+                --glow-a:       rgba(232, 121, 43, 0.08);
+                --glow-b:       rgba(194, 62, 140, 0.05);
+                --accent-ring:  rgba(168, 74, 6, 0.20);
+                --flash-up:     rgba(18, 112, 58, 0.18);
+                --flash-down:   rgba(192, 38, 38, 0.16);
+                --rail-bg:      rgba(245, 246, 248, 0.92);
+                --rail-bg-blur: rgba(245, 246, 248, 0.72);
+                --row-tint:     rgba(15, 23, 42, 0.03);
+                --skel-a:       rgba(15, 23, 42, 0.05);
+                --skel-b:       rgba(15, 23, 42, 0.12);
+            }
+        }
+        :root[data-theme="light"] {
+            color-scheme: light;
+            --bg:           #f5f6f8;
+            --bg-raised:    #eceef2;
+            --card:         #ffffff;
+            --card-chrome:  #f3f4f7;
+            --border:       rgba(15, 23, 42, 0.10);
+            --border-hover: rgba(168, 74, 6, 0.55);
+            --text:         #131720;
+            --muted:        #4a5464;
+            --faint:        #5f6b7c;
+            --accent:       #a84a06;
+            --accent-deep:  #8a3c04;
+            --magenta:      #a52c76;
+            --live:         #12703a;
+            --warn:         #855200;
+            --down:         #c02626;
+            --series-blue:  #2a5bc7;
+            --grid:         rgba(15, 23, 42, 0.08);
+            --fill-accent:  rgba(168, 74, 6, 0.12);
+            --tag-bg:       rgba(168, 74, 6, 0.10);
+            --tag-text:     #8f3f05;
+            --shadow:       0 10px 30px rgba(15, 23, 42, 0.08);
+            --btn-ink:      #ffffff;
+            --btc:          #c26a00;
+            --glow-a:       rgba(232, 121, 43, 0.08);
+            --glow-b:       rgba(194, 62, 140, 0.05);
+            --accent-ring:  rgba(168, 74, 6, 0.20);
+            --flash-up:     rgba(18, 112, 58, 0.18);
+            --flash-down:   rgba(192, 38, 38, 0.16);
+            --rail-bg:      rgba(245, 246, 248, 0.92);
+            --rail-bg-blur: rgba(245, 246, 248, 0.72);
+            --row-tint:     rgba(15, 23, 42, 0.03);
+            --skel-a:       rgba(15, 23, 42, 0.05);
+            --skel-b:       rgba(15, 23, 42, 0.12);
+        }
+
         *, *::before, *::after { box-sizing: border-box; }
 
         /* An author `display` on a component beats the UA's [hidden] rule, so
@@ -105,8 +199,8 @@
             z-index: -1;
             pointer-events: none;
             background:
-                radial-gradient(900px 480px at 15% -10%, rgba(232, 121, 43, 0.10), transparent 60%),
-                radial-gradient(800px 480px at 90% 0%, rgba(194, 62, 140, 0.09), transparent 60%);
+                radial-gradient(900px 480px at 15% -10%, var(--glow-a), transparent 60%),
+                radial-gradient(800px 480px at 90% 0%, var(--glow-b), transparent 60%);
         }
 
         ::selection { background: var(--accent-deep); color: var(--btn-ink); }
@@ -134,11 +228,11 @@
         /* The 60s refresh used to swap the price silently, so a "live" page never
            visibly moved. These tint the changed value for one beat. */
         @keyframes deck-flash-up {
-            0%   { background-color: rgba(61, 220, 132, 0.22); }
+            0%   { background-color: var(--flash-up); }
             100% { background-color: transparent; }
         }
         @keyframes deck-flash-down {
-            0%   { background-color: rgba(255, 107, 107, 0.22); }
+            0%   { background-color: var(--flash-down); }
             100% { background-color: transparent; }
         }
 
@@ -155,13 +249,13 @@
             position: sticky;
             top: 0;
             z-index: 50;
-            background: rgba(10, 13, 28, 0.86);
+            background: var(--rail-bg);
             border-bottom: 1px solid var(--border);
             padding: 10px 20px;
         }
         @supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
             .rail {
-                background: rgba(10, 13, 28, 0.62);
+                background: var(--rail-bg-blur);
                 -webkit-backdrop-filter: blur(14px) saturate(140%);
                 backdrop-filter: blur(14px) saturate(140%);
             }
@@ -416,6 +510,7 @@
             transform: none;
         }
         button.icon-btn.done { color: var(--live); border-color: var(--live); }
+        button.theme-toggle { vertical-align: middle; margin-left: 4px; }
 
         /* ═══ Segmented control (units, history range) ═══ */
         .seg {
@@ -478,7 +573,7 @@
         input:focus {
             outline: none;
             border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(255, 154, 68, 0.18);
+            box-shadow: 0 0 0 3px var(--accent-ring);
         }
         input:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -835,7 +930,7 @@
 
         .current-row { background: var(--tag-bg); font-weight: 700; }
         .current-row td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-        .ath-row     { background: rgba(255, 255, 255, 0.03); }
+        .ath-row     { background: var(--row-tint); }
         .custom-row td:first-child { box-shadow: inset 3px 0 0 var(--magenta); }
 
         .empty-state {
@@ -929,9 +1024,9 @@
         .skeleton {
             color: transparent !important;
             background-image: linear-gradient(90deg,
-                rgba(255, 255, 255, 0.04) 25%,
-                rgba(255, 255, 255, 0.10) 37%,
-                rgba(255, 255, 255, 0.04) 63%);
+                var(--skel-a) 25%,
+                var(--skel-b) 37%,
+                var(--skel-a) 63%);
             background-size: 400% 100%;
             animation: deck-shimmer 1.5s ease infinite;
             border-radius: var(--radius-sm);
@@ -1230,7 +1325,9 @@
 <footer class="footer">
     <p>
         <a href="https://observation-deck.netlify.app/">Observation Deck</a> &nbsp;&middot;&nbsp;
-        <a href="https://github.com/00xJS/calculat-bur">GitHub</a>
+        <a href="https://github.com/00xJS/calculat-bur">GitHub</a> &nbsp;&middot;&nbsp;
+        Theme <button type="button" class="icon-btn theme-toggle" id="themeToggle"
+                      aria-label="Colour theme: auto. Click to change">auto</button>
     </p>
     <p>
         Live data from <a href="https://www.coingecko.com/" target="_blank" rel="noopener">CoinGecko</a>
@@ -1303,7 +1400,7 @@ const UNITS = {
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Deck theme — read the design tokens once, share them with Chart.js
+// Deck theme — read the design tokens once per colour theme, share them with Chart.js
 // ─────────────────────────────────────────────────────────────────────────────
 let deckTheme = null;
 function getDeckTheme() {
@@ -2510,7 +2607,10 @@ function historyTickLabel(ts, days) {
     return d.toLocaleDateString('en-US', { year: 'numeric' });
 }
 
+let lastHistory = null;   // the last series drawn, so a theme change can redraw it
+
 function drawHistory(points, days, fromCache, source) {
+    lastHistory = [points, days, fromCache, source];
     const first = points[0][1];
     const last  = points[points.length - 1][1];
     const pct   = ((last - first) / first) * 100;
@@ -2629,11 +2729,59 @@ rangeSeg.addEventListener('click', (e) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Colour theme — auto (follow the system) → light → dark. The choice lives in
+// localStorage under `theme`; the tiny script in <head> applies it before first paint.
+// Canvas colours are read from the tokens, so a change repaints the charts.
+// ─────────────────────────────────────────────────────────────────────────────
+const themeBtn  = document.getElementById('themeToggle');
+const themeMeta = document.querySelector('meta[name="theme-color"]');
+
+function themeMode() {
+    const t = document.documentElement.getAttribute('data-theme');
+    return t === 'light' || t === 'dark' ? t : 'auto';
+}
+
+/** The button label and the browser chrome colour, from the current theme. */
+function syncThemeToggle() {
+    const mode = themeMode();
+    themeBtn.textContent = mode;
+    themeBtn.setAttribute('aria-label', `Colour theme: ${mode}. Click to change`);
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    if (bg) themeMeta.setAttribute('content', bg);
+}
+
+/** Chart.js copies colours at build time, so both charts are rebuilt from the new tokens. */
+function applyTheme() {
+    syncThemeToggle();
+    deckTheme = null;
+    if (projChart)    { projChart.destroy();    projChart = null; }
+    if (historyChart) { historyChart.destroy(); historyChart = null; }
+    if (currentPrice != null) renderAll();
+    if (lastHistory) drawHistory(...lastHistory);
+}
+
+themeBtn.addEventListener('click', () => {
+    const next = { auto: 'light', light: 'dark', dark: 'auto' }[themeMode()];
+    if (next === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', next);
+    try {
+        if (next === 'auto') localStorage.removeItem('theme');
+        else localStorage.setItem('theme', next);
+    } catch (_) {}
+    applyTheme();
+});
+
+window.matchMedia?.('(prefers-color-scheme: light)')?.addEventListener?.('change', () => {
+    if (themeMode() === 'auto') applyTheme();
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Init
 // ─────────────────────────────────────────────────────────────────────────────
 (async function init() {
     // Nothing is projectable until a price arrives — say so instead of showing bare headers
     setConverterEnabled(false);
+    syncThemeToggle();
     renderQuickChips();
     // A record seen on an earlier visit outlives a failed fetch on this one
     loadAthCache();
