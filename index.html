@@ -1285,6 +1285,13 @@ const HISTORY_TTL_MS = { 1: 5 * 60 * 1000, 7: 30 * 60 * 1000, 30: 60 * 60 * 1000
 const COINGECKO_MAX_DAYS = 365;
 const KRAKEN_WEEKLY_URL  = 'https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=10080';
 const KRAKEN_CACHE_KEY   = 'krakenWeekly';
+// Second source for when CoinGecko rate-limits (its 429 carries no CORS header, so the
+// browser reports a bare network error). Same host as the long-range history, so the
+// CSP connect-src list is unchanged. Kraken serves at most 720 candles per request;
+// each interval below covers its range with room to spare.
+const KRAKEN_TICKER_URL  = 'https://api.kraken.com/0/public/Ticker?pair=XBTUSD';
+const KRAKEN_OHLC_BASE   = 'https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=';
+const KRAKEN_FALLBACK_INTERVAL = { 1: 15, 7: 60, 30: 240, 90: 1440, 365: 1440 };   // minutes
 
 // Units. Everything is stored internally in BTC; `factor` converts to the display unit.
 const UNITS = {
@@ -1546,20 +1553,58 @@ async function fetchWithRetry(url, retries = 3, baseDelay = 1500, timeout = 1200
 // ─────────────────────────────────────────────────────────────────────────────
 // Fetch live BTC price + market cap
 // ─────────────────────────────────────────────────────────────────────────────
+// Kraken's public ticker: last trade price only. It has no market cap and its "o" is
+// today's 00:00 UTC open, not the price 24 hours ago, so neither is taken from it.
+async function fetchKrakenSpot() {
+    const res  = await fetchWithRetry(KRAKEN_TICKER_URL, 2, 1500);
+    const data = await res.json();
+    if (Array.isArray(data.error) && data.error.length) throw new Error(data.error.join('; '));
+    const result = data.result || {};
+    const pair   = result[Object.keys(result)[0]];
+    const price  = pair && Array.isArray(pair.c) ? parseFloat(pair.c[0]) : NaN;
+    if (!Number.isFinite(price) || price <= 0) throw new Error('No price returned by Kraken');
+    return price;
+}
+
 async function fetchBtcPrice() {
     setStatus('loading', 'Fetching latest BTC price&hellip;');
     try {
-        const res  = await fetchWithRetry(BTC_URL);
-        const data = await res.json();
-        const row  = Array.isArray(data) ? data[0] : null;
-        if (!row || !Number.isFinite(row.current_price) || row.current_price <= 0) throw new Error('No price returned');
-        previousPrice        = currentPrice;
-        currentPrice         = row.current_price;
-        change24h            = Number.isFinite(row.price_change_percentage_24h) ? row.price_change_percentage_24h : 0;
-        btcMarketCap         = Number.isFinite(row.market_cap) && row.market_cap > 0 ? row.market_cap : null;
-        btcCirculatingSupply = btcMarketCap ? btcMarketCap / currentPrice : null;
-        // Same response, no extra request. renderAll() below repaints with the result.
-        noteAth(row.ath, row.ath_date);
+        let viaKraken = false;
+        try {
+            const res  = await fetchWithRetry(BTC_URL);
+            const data = await res.json();
+            const row  = Array.isArray(data) ? data[0] : null;
+            if (!row || !Number.isFinite(row.current_price) || row.current_price <= 0) throw new Error('No price returned');
+            previousPrice        = currentPrice;
+            currentPrice         = row.current_price;
+            // null, not 0: a missing figure must not be shown as "+0.00% 24h"
+            change24h            = Number.isFinite(row.price_change_percentage_24h) ? row.price_change_percentage_24h : null;
+            btcMarketCap         = Number.isFinite(row.market_cap) && row.market_cap > 0 ? row.market_cap : null;
+            btcCirculatingSupply = btcMarketCap ? btcMarketCap / currentPrice : null;
+            // Same response, no extra request. renderAll() below repaints with the result.
+            noteAth(row.ath, row.ath_date);
+        } catch (geckoErr) {
+            console.warn('CoinGecko price failed, trying Kraken:', geckoErr.message);
+            let price;
+            try { price = await fetchKrakenSpot(); }
+            catch (krakenErr) {
+                console.warn('Kraken price failed:', krakenErr.message);
+                throw geckoErr;     // report the primary source's failure, as before
+            }
+            // Circulating supply moves ~0.002% a day, so the last known figure (this
+            // session's, else the cached one at any age) still gives a sound market cap.
+            let supply = btcCirculatingSupply;
+            if (!supply) {
+                const c = loadBtcCache();
+                if (c && c.marketCap > 0 && c.price > 0) supply = c.marketCap / c.price;
+            }
+            previousPrice        = currentPrice;
+            currentPrice         = price;
+            change24h            = null;
+            btcCirculatingSupply = supply || null;
+            btcMarketCap         = supply ? supply * price : null;
+            viaKraken = true;
+        }
 
         // Caching is best-effort. Left unguarded, a storage failure (Safari private
         // browsing, quota, storage disabled) threw into the catch below and reported a
@@ -1575,7 +1620,7 @@ async function fetchBtcPrice() {
         setConverterEnabled(true);
         // Status first: it reports the state of the FETCH, so a later rendering error
         // must not be able to leave it stuck on "Fetching latest BTC price…".
-        setStatus('ok', `Live &mdash; ${fmtUSD(currentPrice)}`);
+        setStatus('ok', `Live &mdash; ${fmtUSD(currentPrice)}${viaKraken ? ' &middot; via Kraken' : ''}`);
         tickPending = previousPrice != null;
         updateBtcTicker();
         renderAll();
@@ -1704,6 +1749,11 @@ function updateBtcTicker() {
     if (change24h != null) {
         priceChangeEl.textContent = `${fmtPct(change24h)} 24h`;
         priceChangeEl.className = `tick-delta ${change24h >= 0 ? 'up' : 'down'}`;
+    } else {
+        // Unknown (fallback source): clear it rather than leave the "+0.00%" placeholder
+        // or a figure from an earlier refresh standing next to a newer price.
+        priceChangeEl.textContent = '24h —';
+        priceChangeEl.className = 'tick-delta';
     }
 }
 
@@ -2380,6 +2430,26 @@ async function fetchKrakenWeekly() {
     return { points, cached: false };
 }
 
+// Daily-or-finer closes for one of the short ranges, from Kraken, for when CoinGecko's
+// market_chart is unavailable. Not cached: the next load should try CoinGecko again.
+async function fetchKrakenRange(days) {
+    const interval = KRAKEN_FALLBACK_INTERVAL[days];
+    if (!interval) throw new Error(`No Kraken interval for ${days} days`);
+    const res  = await fetchWithRetry(KRAKEN_OHLC_BASE + interval, 2, 2000);
+    const data = await res.json();
+    if (Array.isArray(data.error) && data.error.length) throw new Error(data.error.join('; '));
+    const result  = data.result || {};
+    const pairKey = Object.keys(result).find(k => k !== 'last');
+    const rows    = pairKey ? result[pairKey] : null;
+    if (!Array.isArray(rows)) throw new Error('No OHLC series returned');
+    const cutoff = Date.now() - days * 86400000;
+    const points = rows
+        .map(r => [r[0] * 1000, parseFloat(r[4])])
+        .filter(pt => Number.isFinite(pt[0]) && Number.isFinite(pt[1]) && pt[0] >= cutoff);
+    if (points.length < 2) throw new Error('OHLC series had no usable closes');
+    return points;
+}
+
 async function loadHistory(days) {
     historyDays = days;
     rangeSeg.querySelectorAll('button').forEach(b =>
@@ -2396,6 +2466,7 @@ async function loadHistory(days) {
     try {
         if (long) {
             const { points, cached } = await fetchKrakenWeekly();
+            if (historyDays !== days) return;
             const cutoff = Date.now() - days * 86400000;
             const win = points.filter(pt => pt[0] >= cutoff);
             // Kraken's series starts in 2013; if a range predates it, show everything there is
@@ -2403,15 +2474,26 @@ async function loadHistory(days) {
             return;
         }
         const url = `${API_BASE}/coins/bitcoin/market_chart?vs_currency=usd&days=${days}`;
-        const res = await fetchWithRetry(url, 2, 2000);
-        const data = await res.json();
-        if (!Array.isArray(data.prices) || data.prices.length < 2) throw new Error('No price series returned');
-        // Store [timestamp, price] pairs — a compact shape that survives JSON round-tripping
-        const points = data.prices.map(([ts, p]) => [ts, p]);
-        saveHistoryCache(days, points);
-        drawHistory(points, days, false, 'CoinGecko');
+        let points, source = 'CoinGecko';
+        try {
+            const res = await fetchWithRetry(url, 2, 2000);
+            const data = await res.json();
+            if (!Array.isArray(data.prices) || data.prices.length < 2) throw new Error('No price series returned');
+            // Store [timestamp, price] pairs — a compact shape that survives JSON round-tripping
+            points = data.prices.map(([ts, p]) => [ts, p]);
+            saveHistoryCache(days, points);
+        } catch (geckoErr) {
+            console.warn('CoinGecko history failed, trying Kraken:', geckoErr.message);
+            points = await fetchKrakenRange(days);
+            source = 'Kraken';
+        }
+        // A slower answer for a range the visitor has since left must not be drawn
+        // under the button for the range they are on now.
+        if (historyDays !== days) return;
+        drawHistory(points, days, false, source);
     } catch (err) {
         console.warn('History fetch failed:', err.message);
+        if (historyDays !== days) return;
         // The rest of the page is unaffected — say so rather than blanking the panel
         historyNote.textContent = 'Price history is unavailable right now. Everything else on this page still works.';
         rangeSummary.textContent = '';
